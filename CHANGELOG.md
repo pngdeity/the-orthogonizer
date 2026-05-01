@@ -1,0 +1,36 @@
+# The Orthogonizer — Implementation Log
+
+- **Models/DocumentModels.cs** — `DocumentInput`, `AcademicDocument`, `Section`, `SectionBatch`, `SynthesisInput`, enums; uses C# 14 collection expressions `[]`
+- **Models/StyleGuidelineModels.cs** — `StyleGuidelineEntry`, `JournalStyleConfig`, `ReferenceValidationResult`, enums
+- **Models/ReviewModels.cs** — `StyleReviewFinding`, `TechnicalReviewFinding`, `ReferenceReviewFinding`, `FindingSeverity`, `SeverityOrder` with explicit ordinal comparison (fixes enum comparison bug)
+- **Models/FeedbackModels.cs** — `FeedbackPlan`, `FeedbackItem` (mutable `IsApproved` via `set` for human gate), `FeedbackSummary`, `ConflictResolution`, `ReviewRequest`
+- **Models/AnnotationModels.cs** — `AnnotatedDocument`, `Annotation`, `AnnotationType`
+- **Interfaces/IDocumentParser.cs** — deterministic parse interface (format-agnostic)
+- **Interfaces/ISectionSegmenter.cs** — deterministic section extraction + batching interface
+- **Interfaces/IStyleGuidelineRepository.cs** — style guideline RAG repository (SearchAsync, GetEntryAsync, GetJournalConfigAsync)
+- **Interfaces/IReferenceValidator.cs** — deterministic reference validation (DOI lookup)
+- **Interfaces/IAnnotationEngine.cs** — deterministic annotation application
+- **Interfaces/IDocumentSerializer.cs** — deterministic serialization
+- **Config.cs** — `ReviewerConfig` with `AutoApproveBelowSeverity` using explicit ordinal via `SeverityOrder`
+- **Prompts/StyleReviewerPrompts.cs** — system prompt + batch formatter with journal config injection
+- **Prompts/TechnicalReviewerPrompts.cs** — system prompt with 7 categories (Methodology, StatisticalValidity, Reproducibility, LogicalCoherence, Novelty, Clarity, EthicalCompliance)
+- **Prompts/ReferenceReviewerPrompts.cs** — system prompt + batch formatter with citation format parameter
+- **Prompts/SynthesisPrompts.cs** — system prompt + three-source formatter (style + technical + reference)
+- **Tools/StyleGuidelineSearchTool.cs** — 2 AIFunction factory methods wrapping `IStyleGuidelineRepository`
+- **Tools/ReferenceValidationTool.cs** — AIFunction factory wrapping `IReferenceValidator`
+- **Tools/ConflictDetectionTool.cs** — detect + resolve AIFunctions using `SectionId` + text overlap (fixes legal agent's clause-id-only bug)
+- **Middleware/PiiRedactionMiddleware.cs** — PII redact/unredact via `DelegatingAIAgent`, `IPiiRedactor` interface
+- **Providers/Plaintext/PlaintextDocumentParser.cs** — parses plain text with regex section heading detection + citation extraction; uses C# 14 `[GeneratedRegex]` partial methods
+- **Providers/Plaintext/PlaintextSectionSegmenter.cs** — deterministic section classification (Abstract, Introduction, Methods, etc.) + token-aware batching
+- **Providers/Plaintext/PlaintextAnnotationEngine.cs** — applies approved findings as marginal comments and inline corrections
+- **Providers/Plaintext/PlaintextSerializer.cs** — serializes annotated document back to bytes
+- **Executors/DocumentParserExecutor.cs** — wraps `IDocumentParser`, stores result in workflow state
+- **Executors/SectionSegmenterExecutor.cs** — wraps `ISectionSegmenter`, token-limit batching from config
+- **Executors/StyleReviewerExecutor.cs** — `AIAgent` → JSON deserialize to `List<StyleReviewFinding>`, journal config injected
+- **Executors/TechnicalReviewerExecutor.cs** — `AIAgent` → JSON deserialize to `List<TechnicalReviewFinding>`
+- **Executors/ReferenceReviewerExecutor.cs** — reads citations from workflow state, batches internally, processes via `AIAgent` → JSON deserialize; uses `with` expression for batch index updates
+- **Executors/SynthesisAgentExecutor.cs** — `AIAgent` → JSON deserialize to `FeedbackPlan`, receives `SynthesisInput`
+- **Executors/HumanReviewGateExecutor.cs** — filter gate: auto-approves below configured severity, halts for human review; uses `SeverityOrder.IsBelow()` for correct ordinal comparison
+- **Executors/AnnotationEngineExecutor.cs** — wraps `IAnnotationEngine`, reads document from workflow state
+- **Assembly/ReviewerWorkflow.cs** — graph topology with 3-way fan-out (Style, Technical, Reference) + fan-in barrier + human gate + annotation; all agents built with tools and PII middleware; DI accepts all provider interfaces
+- **Program.cs** — DI setup, stub `IChatClient`, stub `IStyleGuidelineRepository`, stub `IReferenceValidator`, `JournalPresets` (IEEE, ACM), sample paper pipeline execution
